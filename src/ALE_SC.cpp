@@ -1103,18 +1103,7 @@ public:
 class ALE_WorldScript : public WorldScript
 {
 public:
-    ALE_WorldScript() : WorldScript("ALE_WorldScript", {
-        WORLDHOOK_ON_OPEN_STATE_CHANGE,
-        WORLDHOOK_ON_BEFORE_CONFIG_LOAD,
-        WORLDHOOK_ON_AFTER_CONFIG_LOAD,
-        WORLDHOOK_ON_SHUTDOWN_INITIATE,
-        WORLDHOOK_ON_SHUTDOWN_CANCEL,
-        WORLDHOOK_ON_UPDATE,
-        WORLDHOOK_ON_STARTUP,
-        WORLDHOOK_ON_SHUTDOWN,
-        WORLDHOOK_ON_AFTER_UNLOAD_ALL_MAPS,
-        WORLDHOOK_ON_BEFORE_WORLD_INITIALIZED
-    }) { }
+    ALE_WorldScript() : WorldScript("ALE_WorldScript") { }  // 空列表=启用所有hook
 
     void OnOpenStateChange(bool open) override
     {
@@ -1126,9 +1115,12 @@ public:
         ALEConfig::GetInstance().Initialize(reload);
         if (!reload)
         {
-            ///- Initialize Lua Engine
             LOG_INFO("ALE", "Initialize ALE Lua Engine...");
-            ALE::Initialize();
+            if (!ALE::IsInitialized())
+            {
+                ALE::Initialize();
+                sALE->RunScripts();
+            }
         }
 
         sALE->OnConfigLoad(reload, true);
@@ -1137,6 +1129,13 @@ public:
     void OnAfterConfigLoad(bool reload) override
     {
         sALE->OnConfigLoad(reload, false);
+        // 如果 OnBeforeConfigLoad 没有初始化（启动顺序问题），在这里补充初始化
+        if (!reload && !ALE::IsInitialized())
+        {
+            ALEConfig::GetInstance().Initialize(false);
+            LOG_INFO("ALE", "Initialize ALE Lua Engine (fallback from OnAfterConfigLoad)...");
+            ALE::Initialize();
+        }
     }
 
     void OnShutdownInitiate(ShutdownExitCode code, ShutdownMask mask) override
@@ -1156,6 +1155,14 @@ public:
 
     void OnStartup() override
     {
+        // 如果前面的 OnBeforeConfigLoad/OnAfterConfigLoad 没有初始化，在这里补一次
+        if (!ALE::IsInitialized())
+        {
+            ALEConfig::GetInstance().Initialize(false);
+            LOG_INFO("ALE", "Initialize ALE Lua Engine (from OnStartup)...");
+            ALE::Initialize();
+            sALE->RunScripts();
+        }
         sALE->OnStartup();
     }
 
